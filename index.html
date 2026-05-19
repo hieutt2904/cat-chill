@@ -1,0 +1,1451 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Sand Sort — Desert Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<style>
+  :root {
+    --bg-1: #0f1020;
+    --bg-2: #1a1a2e;
+    --bg-3: #2a1f3d;
+    --sand-warm: #d4a574;
+    --glass: rgba(255, 255, 255, 0.08);
+    --glass-border: rgba(255, 255, 255, 0.22);
+    --accent: #ffb86b;
+    --accent-2: #ff7e5f;
+    --good: #6fe7a1;
+    --warn: #ffd166;
+    --bad: #ff5d6c;
+    --text: #f3ead3;
+    --muted: #b9b5a3;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+  body {
+    font-family: 'Nunito', system-ui, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(1200px 600px at 80% -10%, #3a2a52 0%, transparent 60%),
+      radial-gradient(900px 500px at 10% 110%, #4a2e1c 0%, transparent 55%),
+      linear-gradient(180deg, var(--bg-1), var(--bg-2) 50%, var(--bg-1));
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* Subtle grain noise overlay */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    pointer-events: none;
+    opacity: 0.18;
+    z-index: 1;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.95  0 0 0 0 0.82  0 0 0 0 0.55  0 0 0 0.45 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+    mix-blend-mode: overlay;
+  }
+
+  /* Animated background dunes */
+  .dune {
+    position: fixed;
+    left: -10%; right: -10%;
+    height: 220px;
+    bottom: -40px;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.55;
+    background: radial-gradient(ellipse at 50% 100%, rgba(212,165,116,0.5), transparent 70%);
+    filter: blur(8px);
+  }
+  .dune.two { bottom: -90px; opacity: 0.35; }
+
+  /* Layout */
+  #app {
+    position: fixed; inset: 0;
+    z-index: 5;
+    display: flex; flex-direction: column;
+  }
+
+  /* Particle canvas overlay */
+  #fx {
+    position: fixed; inset: 0;
+    pointer-events: none;
+    z-index: 50;
+  }
+
+  /* ========= HEADER ========= */
+  header.hud {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .logo {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 800;
+    font-size: 22px;
+    letter-spacing: 2px;
+    background: linear-gradient(180deg, #ffd9a8 0%, #c98352 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    text-shadow: 0 0 18px rgba(255,170,90,0.18);
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .logo .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #ffb86b;
+    box-shadow: 0 0 12px #ffb86b;
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+
+  .hud-mid {
+    display: flex; gap: 10px; flex: 1; justify-content: center;
+    flex-wrap: wrap;
+  }
+  .chip {
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-radius: 14px;
+    padding: 8px 14px;
+    display: inline-flex; align-items: center; gap: 8px;
+    font-weight: 700;
+    font-size: 14px;
+  }
+  .chip small { opacity: 0.7; font-weight: 600; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; }
+
+  .timer-wrap {
+    min-width: 200px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .timer-bar {
+    position: relative;
+    height: 10px; width: 100%;
+    background: rgba(255,255,255,0.08);
+    border-radius: 999px; overflow: hidden;
+    border: 1px solid var(--glass-border);
+  }
+  .timer-fill {
+    position: absolute; inset: 0;
+    width: 100%;
+    background: linear-gradient(90deg, var(--good), #b6e2a1);
+    transition: width 0.25s linear, background 0.6s;
+    border-radius: 999px;
+  }
+  .timer-text {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 13px;
+    letter-spacing: 1px;
+    text-align: center;
+  }
+  .timer-bar.warn .timer-fill { background: linear-gradient(90deg, var(--warn), #ffae5a); }
+  .timer-bar.danger .timer-fill { background: linear-gradient(90deg, var(--bad), #ff8a8a); animation: pulse 0.9s infinite; }
+
+  .hud-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .btn {
+    background: linear-gradient(180deg, rgba(255,255,255,0.10), rgba(255,255,255,0.03));
+    border: 1px solid var(--glass-border);
+    color: var(--text);
+    padding: 8px 14px;
+    border-radius: 12px;
+    font-family: 'Nunito', sans-serif;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.2s, background 0.2s;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,0.3); }
+  .btn:active { transform: translateY(0); }
+  .btn.primary {
+    background: linear-gradient(180deg, #ffb86b, #ff7e5f);
+    color: #1a1a2e;
+    border-color: transparent;
+    box-shadow: 0 6px 20px rgba(255,126,95,0.35);
+  }
+  .btn.ghost { opacity: 0.85; }
+  .btn .count {
+    background: rgba(0,0,0,0.25);
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+  }
+  .btn[disabled] { opacity: 0.4; cursor: not-allowed; transform: none !important; box-shadow: none !important; }
+
+  /* ========= GAME BOARD ========= */
+  main.board {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 16px 40px;
+    overflow: hidden;
+  }
+  .tubes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(70px, 80px));
+    gap: 22px 18px;
+    justify-content: center;
+    align-content: center;
+    max-width: 100%;
+  }
+
+  /* Glass tube */
+  .tube {
+    --tube-w: 70px;
+    --tube-h: 240px;
+    --layer-h: calc((var(--tube-h) - 24px) / 4);
+    position: relative;
+    width: var(--tube-w);
+    height: var(--tube-h);
+    cursor: pointer;
+    transition: transform 0.2s ease, filter 0.2s ease;
+    margin-top: 16px;
+    transform-origin: 50% 100%;
+    will-change: transform;
+  }
+  .tube.pouring { z-index: 20; }
+  .tube.pouring::before {
+    box-shadow: 0 0 18px rgba(255,184,107,0.55);
+  }
+  .tube .glass {
+    position: absolute; inset: 0;
+    border: 2px solid rgba(255,255,255,0.35);
+    border-top: none;
+    border-radius: 4px 4px 28px 28px / 4px 4px 36px 36px;
+    background:
+      linear-gradient(90deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.02) 50%, rgba(255,255,255,0.05) 75%, rgba(255,255,255,0.13) 100%),
+      linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02));
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+    overflow: hidden;
+    box-shadow:
+      inset 0 0 18px rgba(255,255,255,0.08),
+      inset 0 -10px 30px rgba(0,0,0,0.25),
+      0 12px 24px rgba(0,0,0,0.4);
+  }
+  /* The little lip */
+  .tube::before {
+    content: '';
+    position: absolute;
+    top: -10px;
+    left: -6px; right: -6px;
+    height: 12px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.22), rgba(255,255,255,0.04));
+    border: 2px solid rgba(255,255,255,0.35);
+    border-radius: 6px 6px 2px 2px;
+    box-shadow: inset 0 2px 4px rgba(255,255,255,0.2);
+  }
+  /* Highlight stripe */
+  .tube .glass::before {
+    content: '';
+    position: absolute;
+    top: 8px; left: 6px;
+    width: 8px; height: 60%;
+    background: linear-gradient(180deg, rgba(255,255,255,0.5), rgba(255,255,255,0));
+    border-radius: 999px;
+    pointer-events: none;
+  }
+
+  .tube .stack {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    display: flex; flex-direction: column-reverse;
+    padding: 0 2px 2px;
+  }
+  .layer {
+    height: var(--layer-h);
+    border-radius: 2px;
+    margin-top: 1px;
+    position: relative;
+    overflow: hidden;
+    box-shadow: inset 0 4px 6px rgba(255,255,255,0.15), inset 0 -3px 6px rgba(0,0,0,0.25);
+  }
+  .layer::after {
+    content: ''; position: absolute; inset: 0;
+    background-image:
+      radial-gradient(circle at 20% 30%, rgba(255,255,255,0.18) 0 1px, transparent 2px),
+      radial-gradient(circle at 60% 70%, rgba(0,0,0,0.18) 0 1px, transparent 2px),
+      radial-gradient(circle at 80% 20%, rgba(255,255,255,0.12) 0 1px, transparent 2px),
+      radial-gradient(circle at 40% 80%, rgba(0,0,0,0.12) 0 1px, transparent 2px);
+    background-size: 8px 8px, 12px 12px, 10px 10px, 14px 14px;
+    pointer-events: none;
+    mix-blend-mode: overlay;
+  }
+
+  .tube.selected {
+    transform: translateY(-12px);
+    filter: drop-shadow(0 0 22px rgba(255,184,107,0.7));
+  }
+  .tube.selected .glass {
+    border-color: var(--accent);
+    box-shadow:
+      inset 0 0 18px rgba(255,184,107,0.25),
+      0 0 24px rgba(255,184,107,0.4),
+      0 12px 30px rgba(0,0,0,0.5);
+  }
+  .tube.hint {
+    animation: hintPulse 1s ease-in-out infinite;
+  }
+  .tube.done .glass {
+    border-color: var(--good);
+    box-shadow:
+      inset 0 0 18px rgba(111,231,161,0.18),
+      0 0 24px rgba(111,231,161,0.25);
+  }
+
+  @keyframes hintPulse {
+    0%, 100% { filter: drop-shadow(0 0 0 rgba(111,231,161,0)); }
+    50% { filter: drop-shadow(0 0 18px rgba(111,231,161,0.85)); }
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.55; transform: scale(0.9); }
+  }
+
+  /* ========= MODALS ========= */
+  .overlay {
+    position: fixed; inset: 0;
+    background: radial-gradient(circle at 50% 40%, rgba(30,18,50,0.72), rgba(10,10,20,0.92));
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s;
+  }
+  .overlay.show { opacity: 1; pointer-events: auto; }
+
+  .modal {
+    background:
+      radial-gradient(circle at 30% 0%, rgba(255,184,107,0.18), transparent 60%),
+      linear-gradient(180deg, rgba(40,30,60,0.85), rgba(20,15,35,0.92));
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 22px;
+    padding: 30px 28px 26px;
+    max-width: 460px;
+    width: 100%;
+    text-align: center;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.5);
+    transform: scale(0.92);
+    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .overlay.show .modal { transform: scale(1); }
+  .modal h1 {
+    font-family: 'Orbitron', sans-serif;
+    margin: 0 0 8px;
+    font-size: 36px;
+    letter-spacing: 2px;
+    background: linear-gradient(180deg, #ffd9a8 0%, #ff7e5f 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .modal h2 {
+    font-family: 'Orbitron', sans-serif;
+    margin: 0 0 10px;
+    font-size: 26px;
+    letter-spacing: 1.5px;
+  }
+  .modal p { margin: 6px 0 18px; color: var(--muted); font-size: 15px; }
+  .modal .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+
+  .stars { display: flex; justify-content: center; gap: 8px; margin: 14px 0 6px; }
+  .star {
+    width: 44px; height: 44px;
+    filter: grayscale(1) brightness(0.5);
+    transition: filter 0.5s, transform 0.5s;
+  }
+  .star.on { filter: none; }
+
+  .stats { display: flex; gap: 16px; justify-content: center; margin: 12px 0 4px; flex-wrap: wrap; }
+  .stat {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    padding: 8px 14px;
+    border-radius: 12px;
+    min-width: 90px;
+  }
+  .stat .v { font-family: 'Orbitron', sans-serif; font-size: 20px; color: #ffd9a8; }
+  .stat .l { font-size: 11px; letter-spacing: 1px; opacity: 0.7; text-transform: uppercase; }
+
+  /* Title screen: animated falling sand */
+  #titleSandCanvas {
+    position: absolute; inset: 0;
+    z-index: -1;
+    border-radius: 22px;
+    opacity: 0.5;
+    pointer-events: none;
+  }
+  .modal.title { position: relative; overflow: hidden; }
+  .modal.title h1 {
+    font-size: 48px;
+    line-height: 1;
+  }
+  .modal.title .subtitle {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 13px;
+    letter-spacing: 6px;
+    color: var(--accent);
+    margin-bottom: 18px;
+  }
+
+  /* Tap hint */
+  .tap-hint {
+    position: fixed;
+    bottom: 12px; left: 50%;
+    transform: translateX(-50%);
+    z-index: 6;
+    font-size: 12px;
+    color: var(--muted);
+    opacity: 0.6;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    pointer-events: none;
+  }
+
+  /* Shake animation */
+  .shake { animation: shake 0.5s; }
+  @keyframes shake {
+    0%, 100% { transform: translate(0, 0); }
+    20% { transform: translate(-10px, 4px); }
+    40% { transform: translate(8px, -3px); }
+    60% { transform: translate(-6px, 2px); }
+    80% { transform: translate(4px, -2px); }
+  }
+
+  /* Mobile adjustments */
+  @media (max-width: 720px) {
+    .tube { --tube-w: 56px; --tube-h: 200px; }
+    .tubes { gap: 18px 12px; }
+    header.hud { padding: 10px 12px; gap: 8px; }
+    .logo { font-size: 18px; }
+    .timer-wrap { min-width: 140px; }
+    .btn { padding: 7px 11px; font-size: 12px; }
+    .modal h1 { font-size: 28px; }
+    .modal.title h1 { font-size: 36px; }
+  }
+  @media (max-width: 420px) {
+    .tube { --tube-w: 46px; --tube-h: 170px; }
+    .tubes { gap: 16px 10px; }
+    .chip { padding: 6px 10px; font-size: 12px; }
+    .hud-mid { gap: 6px; }
+  }
+</style>
+</head>
+<body>
+  <div class="dune two"></div>
+  <div class="dune"></div>
+
+  <canvas id="fx"></canvas>
+
+  <div id="app">
+    <header class="hud" id="hud">
+      <div class="logo"><span class="dot"></span>SAND SORT</div>
+      <div class="hud-mid">
+        <div class="chip"><small>Màn</small><span id="hLevel">1 / 20</span></div>
+        <div class="chip"><small>Lượt</small><span id="hMoves">0</span></div>
+        <div class="chip"><small>Điểm</small><span id="hScore">0</span></div>
+        <div class="timer-wrap">
+          <div class="timer-bar" id="timerBar"><div class="timer-fill" id="timerFill"></div></div>
+          <div class="timer-text" id="timerText">02:00</div>
+        </div>
+      </div>
+      <div class="hud-actions">
+        <button class="btn" id="btnUndo">↶ Hoàn tác <span class="count" id="undoCount">3</span></button>
+        <button class="btn" id="btnHint">💡 Gợi ý</button>
+        <button class="btn ghost" id="btnRestart">⟳ Chơi lại</button>
+        <button class="btn ghost" id="btnSkip">⏭ Bỏ qua <span class="count" id="skipCount">2</span></button>
+      </div>
+    </header>
+
+    <main class="board">
+      <div class="tubes" id="tubes"></div>
+    </main>
+  </div>
+
+  <div class="tap-hint" id="tapHint">Chọn cốc nguồn rồi chọn cốc đích để đổ cát</div>
+
+  <!-- TITLE SCREEN -->
+  <div class="overlay show" id="overlayStart">
+    <div class="modal title">
+      <canvas id="titleSandCanvas"></canvas>
+      <div class="subtitle">DESERT LAB</div>
+      <h1>Sand Sort</h1>
+      <p>Đổ những lớp cát màu vào đúng cốc.<br/>Cẩn thận với đồng hồ — sa mạc không chờ đợi ai.</p>
+      <div class="row">
+        <button class="btn primary" id="btnStart">▶ Chơi ngay</button>
+        <button class="btn" id="btnContinue" style="display:none;">↻ Tiếp tục</button>
+      </div>
+      <div class="row" style="margin-top: 18px;">
+        <div class="stat"><div class="v" id="bestLevel">1</div><div class="l">Màn cao nhất</div></div>
+        <div class="stat"><div class="v" id="bestScore">0</div><div class="l">Điểm cao</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- WIN LEVEL SCREEN -->
+  <div class="overlay" id="overlayWin">
+    <div class="modal">
+      <h2 id="winTitle">Level Complete!</h2>
+      <p id="winMsg">Cát đã được phân loại hoàn hảo.</p>
+      <div class="stars">
+        <svg class="star" id="star1" viewBox="0 0 24 24"><defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe07a"/><stop offset="1" stop-color="#ff8d3a"/></linearGradient></defs><path fill="url(#g1)" stroke="#a85c1c" stroke-width="1" d="M12 2l2.9 6.1 6.6.7-5 4.6 1.5 6.6L12 16.8 5.9 20l1.5-6.6L2.5 8.8l6.6-.7L12 2z"/></svg>
+        <svg class="star" id="star2" viewBox="0 0 24 24"><path fill="url(#g1)" stroke="#a85c1c" stroke-width="1" d="M12 2l2.9 6.1 6.6.7-5 4.6 1.5 6.6L12 16.8 5.9 20l1.5-6.6L2.5 8.8l6.6-.7L12 2z"/></svg>
+        <svg class="star" id="star3" viewBox="0 0 24 24"><path fill="url(#g1)" stroke="#a85c1c" stroke-width="1" d="M12 2l2.9 6.1 6.6.7-5 4.6 1.5 6.6L12 16.8 5.9 20l1.5-6.6L2.5 8.8l6.6-.7L12 2z"/></svg>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="v" id="winScore">0</div><div class="l">Điểm</div></div>
+        <div class="stat"><div class="v" id="winMoves">0</div><div class="l">Lượt</div></div>
+        <div class="stat"><div class="v" id="winTime">0s</div><div class="l">Còn lại</div></div>
+      </div>
+      <div class="row">
+        <button class="btn" id="btnRetryWin">⟳ Chơi lại</button>
+        <button class="btn primary" id="btnNext">Màn tiếp →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GAME OVER -->
+  <div class="overlay" id="overlayLose">
+    <div class="modal">
+      <h2 style="background:linear-gradient(180deg,#ff8a8a,#ff5d6c);-webkit-background-clip:text;background-clip:text;color:transparent;">Hết giờ!</h2>
+      <p>Cát đã chảy đi mất. Bạn có muốn thử lại không?</p>
+      <div class="row">
+        <button class="btn" id="btnHome">⌂ Trang chủ</button>
+        <button class="btn primary" id="btnRetryLose">⟳ Thử lại</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FINAL WIN -->
+  <div class="overlay" id="overlayFinal">
+    <div class="modal">
+      <div class="subtitle" style="font-family:'Orbitron';letter-spacing:4px;color:var(--accent);font-size:13px;">CHIẾN THẮNG</div>
+      <h1>Bậc thầy Sa mạc</h1>
+      <p>Bạn đã chinh phục cả 20 màn. Cát đã quy hàng.</p>
+      <div class="stats">
+        <div class="stat"><div class="v" id="finalScore">0</div><div class="l">Tổng điểm</div></div>
+        <div class="stat"><div class="v" id="finalRank">S</div><div class="l">Thứ hạng</div></div>
+      </div>
+      <div class="row">
+        <button class="btn primary" id="btnFinalHome">⌂ Về trang chủ</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* =========================================================
+   SAND SORT — Desert Lab
+   Single-file game with canvas particle FX
+========================================================= */
+(function () {
+  'use strict';
+
+  // ----- CONFIG -----
+  const CONFIG = {
+    layerCap: 4,
+    levels: 20,
+    palette: [
+      '#ff4d6d', // 0 red
+      '#ff9844', // 1 orange
+      '#ffd23f', // 2 yellow
+      '#5fd068', // 3 green
+      '#4cb8ff', // 4 blue
+      '#a06cd5', // 5 purple
+      '#ff7ec1', // 6 pink
+      '#3ddad7', // 7 emerald-teal
+      '#ff8b6b', // 8 coral
+    ],
+    paletteNames: ['Đỏ','Cam','Vàng','Lá','Lam','Tím','Hồng','Ngọc','San hô'],
+  };
+
+  function levelSpec(level) {
+    if (level <= 3)  return { colors: 3, empties: 2, time: 120 };
+    if (level <= 6)  return { colors: 4, empties: 2, time: 110 };
+    if (level <= 9)  return { colors: 5, empties: 2, time: 100 };
+    if (level <= 12) return { colors: 6, empties: 2, time: 90 };
+    if (level <= 15) return { colors: 7, empties: 1, time: 80 };
+    if (level <= 18) return { colors: 8, empties: 1, time: 70 };
+    return { colors: 9, empties: 1, time: 60 };
+  }
+
+  // ----- STATE -----
+  const STATE_IDLE = 'IDLE';
+  const STATE_PLAYING = 'PLAYING';
+  const STATE_POURING = 'POURING';
+  const STATE_WIN = 'WIN';
+  const STATE_GAMEOVER = 'GAMEOVER';
+
+  const G = {
+    state: STATE_IDLE,
+    level: 1,
+    score: 0,
+    totalScore: 0,
+    tubes: [],            // [[colorIdx,...], ...] bottom -> top
+    selectedTube: -1,
+    moves: 0,
+    undoLeft: 3,
+    skipLeft: 2,
+    history: [],
+    timeLeft: 0,
+    timeMax: 0,
+    timerInterval: null,
+    optimalMoves: 0,
+    hintTube: -1,
+    hintPair: null,
+  };
+
+  // ----- DOM -----
+  const $ = (id) => document.getElementById(id);
+  const elTubes = $('tubes');
+  const elHLevel = $('hLevel');
+  const elHMoves = $('hMoves');
+  const elHScore = $('hScore');
+  const elTimerBar = $('timerBar');
+  const elTimerFill = $('timerFill');
+  const elTimerText = $('timerText');
+  const elUndoCount = $('undoCount');
+  const elSkipCount = $('skipCount');
+
+  // ----- STORAGE -----
+  function saveProgress() {
+    try {
+      localStorage.setItem('sandsort_progress', JSON.stringify({
+        level: G.level,
+        totalScore: G.totalScore,
+      }));
+    } catch (e) {}
+  }
+  function loadProgress() {
+    try {
+      const raw = localStorage.getItem('sandsort_progress');
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (e) { return null; }
+  }
+  function saveBest() {
+    try {
+      const cur = JSON.parse(localStorage.getItem('sandsort_best') || '{}');
+      const nb = {
+        bestLevel: Math.max(cur.bestLevel || 1, G.level),
+        bestScore: Math.max(cur.bestScore || 0, G.totalScore),
+      };
+      localStorage.setItem('sandsort_best', JSON.stringify(nb));
+    } catch (e) {}
+  }
+  function loadBest() {
+    try { return JSON.parse(localStorage.getItem('sandsort_best') || '{}'); }
+    catch (e) { return {}; }
+  }
+
+  // ----- LEVEL GEN -----
+  function generateLevel(level) {
+    const spec = levelSpec(level);
+    const numFilled = spec.colors;
+    const cap = CONFIG.layerCap;
+    const pool = [];
+    for (let i = 0; i < numFilled; i++) {
+      for (let k = 0; k < cap; k++) pool.push(i);
+    }
+    // shuffle
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    // Avoid trivial: ensure not solved already (very unlikely but possible)
+    const tubes = [];
+    for (let t = 0; t < numFilled; t++) {
+      const layers = [];
+      for (let k = 0; k < cap; k++) layers.push(pool[t * cap + k]);
+      tubes.push(layers);
+    }
+    for (let e = 0; e < spec.empties; e++) tubes.push([]);
+
+    // If already solved (impossibly small chance), reshuffle once
+    if (isSolved(tubes)) return generateLevel(level);
+    return { tubes, spec };
+  }
+
+  function isSolved(tubes) {
+    for (const t of tubes) {
+      if (t.length === 0) continue;
+      if (t.length !== CONFIG.layerCap) return false;
+      for (let i = 1; i < t.length; i++) if (t[i] !== t[0]) return false;
+    }
+    return true;
+  }
+
+  // ----- RENDER -----
+  function buildTubesDOM() {
+    elTubes.innerHTML = '';
+    G.tubes.forEach((stack, idx) => {
+      const t = document.createElement('div');
+      t.className = 'tube';
+      t.dataset.idx = idx;
+      t.innerHTML = `<div class="glass"><div class="stack"></div></div>`;
+      t.addEventListener('click', () => onTubeClick(idx));
+      t.addEventListener('touchstart', (e) => { e.preventDefault(); onTubeClick(idx); }, { passive: false });
+      elTubes.appendChild(t);
+    });
+    renderLayers();
+  }
+
+  function renderLayers() {
+    const nodes = elTubes.querySelectorAll('.tube');
+    nodes.forEach((node, idx) => {
+      const stack = G.tubes[idx];
+      const stackEl = node.querySelector('.stack');
+      stackEl.innerHTML = '';
+      stack.forEach((colorIdx) => {
+        const layer = document.createElement('div');
+        layer.className = 'layer';
+        const col = CONFIG.palette[colorIdx];
+        layer.style.background = `linear-gradient(180deg, ${shade(col, 18)}, ${col} 40%, ${shade(col, -22)} 100%)`;
+        stackEl.appendChild(layer);
+      });
+      node.classList.toggle('done', isTubeDone(stack));
+    });
+  }
+
+  function isTubeDone(stack) {
+    if (stack.length !== CONFIG.layerCap) return false;
+    for (let i = 1; i < stack.length; i++) if (stack[i] !== stack[0]) return false;
+    return true;
+  }
+
+  function shade(hex, amt) {
+    // amt -100..100
+    const c = hex.replace('#','');
+    const r = parseInt(c.substring(0,2),16);
+    const g = parseInt(c.substring(2,4),16);
+    const b = parseInt(c.substring(4,6),16);
+    const f = (x) => Math.max(0, Math.min(255, Math.round(x + (amt/100)*255)));
+    return `rgb(${f(r)}, ${f(g)}, ${f(b)})`;
+  }
+
+  // ----- GAME LOGIC -----
+  function startLevel(level) {
+    G.level = level;
+    const gen = generateLevel(level);
+    G.tubes = gen.tubes.map(t => t.slice());
+    G.selectedTube = -1;
+    G.moves = 0;
+    G.score = 1000;
+    G.undoLeft = 3;
+    G.skipLeft = Math.min(G.skipLeft, 2); // skip is per-game, persist across levels
+    G.history = [];
+    G.timeMax = gen.spec.time;
+    G.timeLeft = gen.spec.time;
+    G.optimalMoves = estimateOptimalMoves(G.tubes);
+    G.state = STATE_PLAYING;
+    G.hintTube = -1;
+    G.hintPair = null;
+
+    buildTubesDOM();
+    updateHUD();
+    startTimer();
+    saveProgress();
+  }
+
+  function estimateOptimalMoves(tubes) {
+    // Rough optimal moves estimate: count "broken segments" - colors complete
+    let segments = 0;
+    let colors = new Set();
+    for (const t of tubes) {
+      if (t.length === 0) continue;
+      colors.add(t[0]);
+      let last = -1;
+      for (const c of t) {
+        colors.add(c);
+        if (c !== last) { segments++; last = c; }
+      }
+    }
+    return Math.max(colors.size, segments - colors.size + colors.size);
+  }
+
+  function updateHUD() {
+    elHLevel.textContent = `${G.level} / ${CONFIG.levels}`;
+    elHMoves.textContent = G.moves;
+    elHScore.textContent = G.score;
+    elUndoCount.textContent = G.undoLeft;
+    elSkipCount.textContent = G.skipLeft;
+    $('btnUndo').disabled = G.undoLeft <= 0 || G.history.length === 0;
+    $('btnSkip').disabled = G.skipLeft <= 0;
+  }
+
+  function startTimer() {
+    clearInterval(G.timerInterval);
+    drawTimer();
+    G.timerInterval = setInterval(() => {
+      if (G.state !== STATE_PLAYING && G.state !== STATE_POURING) return;
+      G.timeLeft = Math.max(0, G.timeLeft - 0.1);
+      drawTimer();
+      if (G.timeLeft <= 0) {
+        clearInterval(G.timerInterval);
+        gameOver();
+      }
+    }, 100);
+  }
+
+  function drawTimer() {
+    const pct = (G.timeLeft / G.timeMax) * 100;
+    elTimerFill.style.width = pct + '%';
+    elTimerBar.classList.toggle('danger', G.timeLeft < 10);
+    elTimerBar.classList.toggle('warn', G.timeLeft >= 10 && G.timeLeft < 20);
+    const m = Math.floor(G.timeLeft / 60);
+    const s = Math.floor(G.timeLeft % 60);
+    elTimerText.textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  }
+
+  function onTubeClick(idx) {
+    if (G.state !== STATE_PLAYING) return;
+    clearHint();
+
+    if (G.selectedTube === -1) {
+      if (G.tubes[idx].length === 0) return;
+      G.selectedTube = idx;
+      tubeEl(idx).classList.add('selected');
+      return;
+    }
+
+    if (G.selectedTube === idx) {
+      tubeEl(idx).classList.remove('selected');
+      G.selectedTube = -1;
+      return;
+    }
+
+    // Attempt pour
+    const from = G.selectedTube, to = idx;
+    if (canPour(from, to)) {
+      tubeEl(from).classList.remove('selected');
+      const oldSel = G.selectedTube;
+      G.selectedTube = -1;
+      doPour(from, to);
+    } else {
+      // switch selection
+      tubeEl(G.selectedTube).classList.remove('selected');
+      if (G.tubes[idx].length === 0) {
+        G.selectedTube = -1;
+      } else {
+        G.selectedTube = idx;
+        tubeEl(idx).classList.add('selected');
+      }
+    }
+  }
+
+  function tubeEl(idx) {
+    return elTubes.children[idx];
+  }
+
+  function canPour(from, to) {
+    if (from === to) return false;
+    const src = G.tubes[from], dst = G.tubes[to];
+    if (src.length === 0) return false;
+    if (dst.length >= CONFIG.layerCap) return false;
+    if (dst.length === 0) return true;
+    return src[src.length - 1] === dst[dst.length - 1];
+  }
+
+  function topRunCount(stack) {
+    if (stack.length === 0) return 0;
+    const c = stack[stack.length - 1];
+    let n = 0;
+    for (let i = stack.length - 1; i >= 0 && stack[i] === c; i--) n++;
+    return n;
+  }
+
+  function doPour(from, to) {
+    G.state = STATE_POURING;
+    const src = G.tubes[from], dst = G.tubes[to];
+    const color = src[src.length - 1];
+    const colorHex = CONFIG.palette[color];
+    const space = CONFIG.layerCap - dst.length;
+    const movable = Math.min(topRunCount(src), space);
+
+    G.history.push({
+      from, to, count: movable, color,
+      srcLen: src.length, dstLen: dst.length,
+    });
+    if (G.history.length > 100) G.history.shift();
+
+    const srcEl = tubeEl(from);
+    const dstEl = tubeEl(to);
+    const fromRect = srcEl.getBoundingClientRect();
+    const toRect = dstEl.getBoundingClientRect();
+
+    // Pour direction based on horizontal position
+    const srcCx = fromRect.left + fromRect.width / 2;
+    const srcBy = fromRect.bottom;
+    const destCx = toRect.left + toRect.width / 2;
+    const goRight = destCx > srcCx;
+    const tilt = goRight ? 42 : -42;
+    const angleRad = tilt * Math.PI / 180;
+    const tubeH = fromRect.height;
+    const tubeW = fromRect.width;
+
+    // Compute horizontal shift so mouth lands roughly over destination tube
+    // Rotation around bottom-center: mouth (0, -tubeH) -> (tubeH*sin, -tubeH*cos)
+    const liftY = -tubeH * 0.18;
+    const targetMouthX = destCx + (goRight ? -tubeW * 0.25 : tubeW * 0.25);
+    let shiftX = targetMouthX - srcCx - tubeH * Math.sin(angleRad);
+    // Cap shift so the tube doesn't fly across the screen for distant tubes
+    const distance = Math.abs(destCx - srcCx);
+    const maxShift = Math.max(tubeW * 0.4, distance - tubeW * 0.6);
+    shiftX = Math.max(-maxShift, Math.min(maxShift, shiftX));
+
+    // Final mouth position in viewport coords
+    const finalMouthX = srcCx + shiftX + tubeH * Math.sin(angleRad);
+    const finalMouthY = srcBy + liftY - tubeH * Math.cos(angleRad) + 10;
+
+    srcEl.classList.add('pouring');
+
+    const tiltDuration = 0.34;
+    gsap.set(srcEl, { transformOrigin: '50% 100%' });
+    gsap.to(srcEl, {
+      rotation: tilt, x: shiftX, y: liftY,
+      duration: tiltDuration,
+      ease: 'back.out(1.2)',
+      overwrite: true,
+    });
+
+    const pourPerLayer = 0.46;
+    const streamStartMs = tiltDuration * 900;
+    const layerHeight = (toRect.height - 24) / 4;
+
+    // Schedule per-layer pop (source) → push (destination) with animated heights
+    for (let i = 0; i < movable; i++) {
+      const layerCenterMs = streamStartMs + (i + 0.7) * pourPerLayer * 1000;
+
+      // Slightly before center: start shrinking source's top layer
+      setTimeout(() => {
+        const srcStack = srcEl.querySelector('.stack');
+        const topEl = srcStack.lastElementChild;
+        if (topEl) {
+          gsap.to(topEl, {
+            height: 0,
+            duration: pourPerLayer * 0.55,
+            ease: 'power1.in',
+            onComplete: () => {
+              if (src.length > 0) src.pop();
+              rebuildTubeDOM(from);
+            },
+          });
+        }
+      }, layerCenterMs - pourPerLayer * 550);
+
+      // At impact time: add layer to dst, animate growth, splash
+      setTimeout(() => {
+        dst.push(color);
+        rebuildTubeDOM(to);
+        const dstStack = dstEl.querySelector('.stack');
+        const newLayer = dstStack.lastElementChild;
+        if (newLayer) {
+          gsap.from(newLayer, {
+            height: 0,
+            opacity: 0.55,
+            duration: pourPerLayer * 0.7,
+            ease: 'power2.out',
+          });
+        }
+        // Splash where it lands
+        const stackBottom = toRect.bottom - 4;
+        const splashY = stackBottom - (dst.length - 1) * layerHeight - layerHeight * 0.25;
+        spawnSplash(destCx, splashY, color);
+      }, layerCenterMs);
+    }
+
+    // Continuous particle stream (continuously aims at current top of dst)
+    const streamStartAt = performance.now() + streamStartMs;
+    const streamEndAt = streamStartAt + movable * pourPerLayer * 1000;
+    const streamInterval = setInterval(() => {
+      const now = performance.now();
+      if (now < streamStartAt) return;
+      if (now >= streamEndAt) { clearInterval(streamInterval); return; }
+      const dstFill = dst.length; // count of layers currently in destination data
+      const targetY = toRect.bottom - 6 - dstFill * layerHeight - layerHeight * 0.35
+                    + (Math.random() - 0.5) * layerHeight * 0.5;
+      const targetX = destCx + (Math.random() - 0.5) * tubeW * 0.55;
+      const burst = 3;
+      for (let i = 0; i < burst; i++) {
+        spawnSandParticle(
+          finalMouthX + (Math.random() - 0.5) * 5,
+          finalMouthY + (Math.random() - 0.5) * 3,
+          targetX,
+          targetY,
+          colorHex
+        );
+      }
+    }, 22);
+
+    // Untilt after all layers poured
+    const totalMs = streamStartMs + movable * pourPerLayer * 1000 + 180;
+    setTimeout(() => {
+      clearInterval(streamInterval);
+      gsap.to(srcEl, {
+        rotation: 0, x: 0, y: 0,
+        duration: 0.42,
+        ease: 'power2.inOut',
+        overwrite: true,
+        onComplete: () => {
+          srcEl.classList.remove('pouring');
+          afterPour();
+        },
+      });
+    }, totalMs);
+
+    G.moves++;
+    updateHUD();
+  }
+
+  function afterPour() {
+    if (isSolved(G.tubes)) {
+      winLevel();
+    } else {
+      G.state = STATE_PLAYING;
+    }
+  }
+
+  function winLevel() {
+    G.state = STATE_WIN;
+    clearInterval(G.timerInterval);
+
+    // Compute score
+    let score = 1000;
+    score += Math.round(G.timeLeft) * 10;
+    if (G.moves <= G.optimalMoves) score += 500;
+    score = Math.max(0, score);
+    G.score = score;
+    G.totalScore += score;
+    saveBest();
+
+    // Stars
+    let stars = 1;
+    if (G.timeLeft > G.timeMax * 0.4) stars = 2;
+    if (G.timeLeft > G.timeMax * 0.6 && G.moves <= Math.ceil(G.optimalMoves * 1.3)) stars = 3;
+
+    // Confetti / sand burst
+    const rect = elTubes.getBoundingClientRect();
+    burstConfetti(rect.left + rect.width / 2, rect.top + rect.height / 2);
+
+    // Show overlay after small delay
+    setTimeout(() => showWinScreen(stars), 700);
+
+    // Advance level
+    const isFinal = G.level >= CONFIG.levels;
+    if (!isFinal) {
+      // saved on click next
+    } else {
+      // final
+    }
+  }
+
+  function showWinScreen(stars) {
+    if (G.level >= CONFIG.levels) {
+      // Final win
+      $('finalScore').textContent = G.totalScore;
+      const rank = G.totalScore >= 25000 ? 'S' : G.totalScore >= 20000 ? 'A' : G.totalScore >= 15000 ? 'B' : 'C';
+      $('finalRank').textContent = rank;
+      showOverlay('overlayFinal');
+      saveBest();
+      // Reset progress so next start fresh
+      try { localStorage.removeItem('sandsort_progress'); } catch (e) {}
+      return;
+    }
+    $('winScore').textContent = G.score;
+    $('winMoves').textContent = G.moves;
+    $('winTime').textContent = Math.ceil(G.timeLeft) + 's';
+    ['star1','star2','star3'].forEach((id, i) => {
+      const el = $(id);
+      el.classList.remove('on');
+      if (i < stars) {
+        setTimeout(() => {
+          el.classList.add('on');
+          gsap.fromTo(el, { scale: 0, rotation: -180 }, { scale: 1, rotation: 0, duration: 0.5, ease: 'back.out(2)' });
+        }, 200 + i * 220);
+      }
+    });
+    showOverlay('overlayWin');
+  }
+
+  function gameOver() {
+    G.state = STATE_GAMEOVER;
+    clearInterval(G.timerInterval);
+    // Shake screen
+    const app = $('app');
+    app.classList.add('shake');
+    setTimeout(() => app.classList.remove('shake'), 600);
+    // Sand drains down (fade tubes)
+    document.querySelectorAll('.tube').forEach((t, i) => {
+      gsap.to(t.querySelector('.stack'), {
+        y: t.offsetHeight,
+        opacity: 0,
+        delay: 0.05 * i,
+        duration: 1.1,
+        ease: 'power2.in',
+      });
+    });
+    setTimeout(() => showOverlay('overlayLose'), 1300);
+  }
+
+  function undoMove() {
+    if (G.undoLeft <= 0 || G.history.length === 0 || G.state !== STATE_PLAYING) return;
+    const last = G.history.pop();
+    // Move 'count' layers of 'color' from to->from
+    for (let i = 0; i < last.count; i++) {
+      G.tubes[last.to].pop();
+      G.tubes[last.from].push(last.color);
+    }
+    G.undoLeft--;
+    G.score = Math.max(0, G.score - 100);
+    renderLayers();
+    updateHUD();
+    // small visual feedback
+    gsap.fromTo(tubeEl(last.from), { y: -10 }, { y: 0, duration: 0.3, ease: 'power2.out' });
+  }
+
+  function showHint() {
+    if (G.state !== STATE_PLAYING) return;
+    clearHint();
+    // Find a valid move that's not just shuffling: prefer moves that complete or build runs
+    const moves = [];
+    for (let f = 0; f < G.tubes.length; f++) {
+      for (let t = 0; t < G.tubes.length; t++) {
+        if (canPour(f, t)) {
+          let score = 0;
+          const src = G.tubes[f], dst = G.tubes[t];
+          const c = src[src.length - 1];
+          const movable = Math.min(topRunCount(src), CONFIG.layerCap - dst.length);
+          if (dst.length === 0 && topRunCount(src) === src.length) score -= 5; // moving to empty when source is monochrome bad
+          if (dst.length > 0) score += 3; // building stack
+          if (dst.length + movable === CONFIG.layerCap && (dst.length === 0 || dst[0] === c)) score += 5; // potentially completes
+          if (topRunCount(src) >= movable && movable === src.length) score += 2; // empties source
+          moves.push({ f, t, score });
+        }
+      }
+    }
+    if (!moves.length) return;
+    moves.sort((a, b) => b.score - a.score);
+    const best = moves[0];
+    G.hintPair = best;
+    tubeEl(best.f).classList.add('hint');
+    tubeEl(best.t).classList.add('hint');
+    G.score = Math.max(0, G.score - 50);
+    G.timeLeft = Math.max(0, G.timeLeft - 5);
+    drawTimer();
+    updateHUD();
+    setTimeout(clearHint, 2200);
+  }
+
+  function clearHint() {
+    document.querySelectorAll('.tube.hint').forEach(t => t.classList.remove('hint'));
+    G.hintPair = null;
+  }
+
+  function restartLevel() {
+    if (G.state === STATE_POURING) return;
+    clearInterval(G.timerInterval);
+    hideAllOverlays();
+    startLevel(G.level);
+  }
+  function skipLevel() {
+    if (G.skipLeft <= 0 || G.state !== STATE_PLAYING) return;
+    G.skipLeft--;
+    clearInterval(G.timerInterval);
+    if (G.level >= CONFIG.levels) {
+      showWinScreen(1);
+    } else {
+      G.level++;
+      startLevel(G.level);
+    }
+  }
+
+  function showOverlay(id) {
+    $(id).classList.add('show');
+  }
+  function hideOverlay(id) {
+    $(id).classList.remove('show');
+  }
+  function hideAllOverlays() {
+    document.querySelectorAll('.overlay').forEach(el => el.classList.remove('show'));
+  }
+
+  // ====== CANVAS PARTICLE FX ======
+  const fxCanvas = $('fx');
+  const fxCtx = fxCanvas.getContext('2d');
+  let fxParticles = [];
+
+  function sizeCanvas() {
+    fxCanvas.width = window.innerWidth * devicePixelRatio;
+    fxCanvas.height = window.innerHeight * devicePixelRatio;
+    fxCanvas.style.width = window.innerWidth + 'px';
+    fxCanvas.style.height = window.innerHeight + 'px';
+    fxCtx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  }
+  sizeCanvas();
+  window.addEventListener('resize', () => { sizeCanvas(); titleSandSize(); });
+
+  function spawnSandParticle(x0, y0, tx, ty, colorHex) {
+    // Parabolic trajectory: solve initial vy so trajectory lands at ty after `flight` frames.
+    const flight = 26 + Math.random() * 8;
+    const g = 0.55;
+    const dx = tx - x0;
+    const dy = ty - y0;
+    const vx = dx / flight + (Math.random() - 0.5) * 0.35;
+    const vy = (dy - 0.5 * g * flight * flight) / flight + (Math.random() - 0.5) * 0.4;
+    fxParticles.push({
+      x: x0 + (Math.random() - 0.5) * 3,
+      y: y0 + (Math.random() - 0.5) * 2,
+      vx, vy,
+      gravity: g,
+      size: 1.5 + Math.random() * 2.2,
+      color: colorHex,
+      life: 1,
+      fade: 0.018 + Math.random() * 0.008,
+      targetY: ty + (Math.random() - 0.5) * 5,
+      landed: false,
+      noLand: false,
+    });
+  }
+
+  function spawnSplash(cx, cy, colorIdx) {
+    const color = CONFIG.palette[colorIdx];
+    const n = 8 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < n; i++) {
+      const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 0.9;
+      const speed = 1.4 + Math.random() * 2.8;
+      fxParticles.push({
+        x: cx + (Math.random() - 0.5) * 10,
+        y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 0.4,
+        gravity: 0.42,
+        size: 1.3 + Math.random() * 1.7,
+        color,
+        life: 1,
+        fade: 0.04 + Math.random() * 0.02,
+        targetY: 0,
+        landed: false,
+        noLand: true,
+      });
+    }
+  }
+
+  function rebuildTubeDOM(idx) {
+    const tube = tubeEl(idx);
+    if (!tube) return;
+    const stackEl = tube.querySelector('.stack');
+    stackEl.innerHTML = '';
+    G.tubes[idx].forEach((colorIdx) => {
+      const layer = document.createElement('div');
+      layer.className = 'layer';
+      const col = CONFIG.palette[colorIdx];
+      layer.style.background = `linear-gradient(180deg, ${shade(col, 18)}, ${col} 40%, ${shade(col, -22)} 100%)`;
+      stackEl.appendChild(layer);
+    });
+    tube.classList.toggle('done', isTubeDone(G.tubes[idx]));
+  }
+
+  function burstConfetti(cx, cy) {
+    const colors = CONFIG.palette;
+    for (let i = 0; i < 120; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 2 + Math.random() * 7;
+      fxParticles.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 2,
+        gravity: 0.18,
+        size: 3 + Math.random() * 4,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        life: 1,
+        fade: 0.012,
+        confetti: true,
+        spin: Math.random() * 0.3,
+        angle: Math.random() * Math.PI,
+      });
+    }
+  }
+
+  function fxTick() {
+    fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+    for (let i = fxParticles.length - 1; i >= 0; i--) {
+      const p = fxParticles[i];
+      p.vy += p.gravity;
+      p.x += p.vx;
+      p.y += p.vy;
+
+      if (!p.confetti && !p.noLand && p.y >= p.targetY) {
+        // Landed: stop and fade
+        p.y = p.targetY;
+        p.vy = 0;
+        p.vx *= 0.4;
+        p.landed = true;
+        p.life -= p.fade * 4;
+      } else {
+        p.life -= p.fade;
+      }
+      // Cull splash particles falling off screen
+      if (p.noLand && p.y > window.innerHeight + 20) { fxParticles.splice(i, 1); continue; }
+
+      if (p.life <= 0) { fxParticles.splice(i, 1); continue; }
+
+      fxCtx.globalAlpha = Math.max(0, p.life);
+      if (p.confetti) {
+        p.angle += p.spin;
+        fxCtx.save();
+        fxCtx.translate(p.x, p.y);
+        fxCtx.rotate(p.angle);
+        fxCtx.fillStyle = p.color;
+        fxCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 1.6);
+        fxCtx.restore();
+      } else {
+        fxCtx.fillStyle = p.color;
+        fxCtx.beginPath();
+        fxCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        fxCtx.fill();
+      }
+    }
+    fxCtx.globalAlpha = 1;
+    requestAnimationFrame(fxTick);
+  }
+  fxTick();
+
+  // ====== TITLE SCREEN SAND CANVAS ======
+  const titleCv = $('titleSandCanvas');
+  const titleCtx = titleCv.getContext('2d');
+  const titleParticles = [];
+  function titleSandSize() {
+    const parent = titleCv.parentElement;
+    if (!parent) return;
+    const r = parent.getBoundingClientRect();
+    titleCv.width = r.width * devicePixelRatio;
+    titleCv.height = r.height * devicePixelRatio;
+    titleCv.style.width = r.width + 'px';
+    titleCv.style.height = r.height + 'px';
+    titleCtx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  }
+  setTimeout(titleSandSize, 50);
+
+  function titleSandLoop() {
+    if (!titleCv.parentElement || !$('overlayStart').classList.contains('show')) {
+      requestAnimationFrame(titleSandLoop); return;
+    }
+    const w = titleCv.clientWidth, h = titleCv.clientHeight;
+    titleCtx.clearRect(0, 0, w, h);
+    // spawn
+    if (Math.random() < 0.6) {
+      titleParticles.push({
+        x: Math.random() * w,
+        y: -4,
+        vy: 0.5 + Math.random() * 1.2,
+        vx: (Math.random() - 0.5) * 0.4,
+        size: 1.2 + Math.random() * 2.2,
+        color: CONFIG.palette[Math.floor(Math.random() * CONFIG.palette.length)],
+        life: 1,
+      });
+    }
+    for (let i = titleParticles.length - 1; i >= 0; i--) {
+      const p = titleParticles[i];
+      p.y += p.vy; p.x += p.vx;
+      p.life -= 0.004;
+      if (p.y > h || p.life <= 0) { titleParticles.splice(i, 1); continue; }
+      titleCtx.globalAlpha = p.life * 0.85;
+      titleCtx.fillStyle = p.color;
+      titleCtx.beginPath();
+      titleCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      titleCtx.fill();
+    }
+    titleCtx.globalAlpha = 1;
+    requestAnimationFrame(titleSandLoop);
+  }
+  titleSandLoop();
+
+  // ====== BUTTONS ======
+  $('btnUndo').addEventListener('click', undoMove);
+  $('btnHint').addEventListener('click', showHint);
+  $('btnRestart').addEventListener('click', () => {
+    if (G.state === STATE_POURING) return;
+    restartLevel();
+  });
+  $('btnSkip').addEventListener('click', skipLevel);
+
+  $('btnStart').addEventListener('click', () => {
+    hideAllOverlays();
+    G.totalScore = 0;
+    G.skipLeft = 2;
+    startLevel(1);
+  });
+  $('btnContinue').addEventListener('click', () => {
+    const p = loadProgress();
+    hideAllOverlays();
+    G.totalScore = p?.totalScore || 0;
+    G.skipLeft = 2;
+    startLevel(p?.level || 1);
+  });
+  $('btnRetryWin').addEventListener('click', () => {
+    hideAllOverlays();
+    startLevel(G.level);
+  });
+  $('btnNext').addEventListener('click', () => {
+    hideAllOverlays();
+    G.level++;
+    saveProgress();
+    startLevel(G.level);
+  });
+  $('btnRetryLose').addEventListener('click', () => {
+    hideAllOverlays();
+    startLevel(G.level);
+  });
+  $('btnHome').addEventListener('click', goHome);
+  $('btnFinalHome').addEventListener('click', () => {
+    G.totalScore = 0;
+    G.level = 1;
+    goHome();
+  });
+
+  function goHome() {
+    clearInterval(G.timerInterval);
+    G.state = STATE_IDLE;
+    hideAllOverlays();
+    refreshHome();
+    showOverlay('overlayStart');
+  }
+
+  function refreshHome() {
+    const best = loadBest();
+    $('bestLevel').textContent = best.bestLevel || 1;
+    $('bestScore').textContent = best.bestScore || 0;
+    const p = loadProgress();
+    $('btnContinue').style.display = (p && p.level > 1) ? 'inline-flex' : 'none';
+  }
+  refreshHome();
+
+  // Prevent context menu on long-press mobile
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // Keyboard shortcuts (desktop QoL)
+  window.addEventListener('keydown', (e) => {
+    if (G.state !== STATE_PLAYING) return;
+    if (e.key === 'z' || e.key === 'Z') undoMove();
+    if (e.key === 'h' || e.key === 'H') showHint();
+    if (e.key === 'r' || e.key === 'R') restartLevel();
+    if (e.key === 'Escape') {
+      if (G.selectedTube !== -1) {
+        tubeEl(G.selectedTube).classList.remove('selected');
+        G.selectedTube = -1;
+      }
+    }
+  });
+})();
+</script>
+</body>
+</html>
